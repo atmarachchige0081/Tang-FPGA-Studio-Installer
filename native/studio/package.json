@@ -1,19 +1,22 @@
 {
   "name": "tang-fpga-studio",
   "private": true,
-  "version": "3.5.0",
+  "version": "3.6.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "vitest run --maxWorkers=2",
+    "test": "node --test scripts/check-source-regression.mjs && vitest run --maxWorkers=2",
     "test:watch": "vitest",
     "check": "npm run build && npm run test",
     "tauri": "tauri",
     "desktop": "node scripts/run-tauri.mjs dev",
     "desktop:build": "node scripts/run-tauri.mjs build",
-    "desktop:doctor": "node scripts/run-tauri.mjs check"
+    "desktop:doctor": "node scripts/check-source.mjs && node scripts/run-tauri.mjs check",
+    "postinstall": "node scripts/patch-monaco.mjs && node scripts/patch-xterm.mjs",
+    "predev": "node scripts/check-source.mjs && node scripts/patch-monaco.mjs && node scripts/patch-xterm.mjs",
+    "prebuild": "node scripts/check-source.mjs && node scripts/patch-monaco.mjs && node scripts/patch-xterm.mjs"
   },
   "dependencies": {
     "@monaco-editor/react": "4.7.0",
@@ -38,10 +41,10 @@
     "@vitejs/plugin-react": "6.0.5",
     "jsdom": "30.0.1",
     "typescript": "6.0.2",
-    "vite": "8.2.0",
-    "vitest": "4.1.11"
+    "vite": "8.4.0",
+    "vitest": "4.1.12"
   },
   "overrides": {
-    "dompurify": "3.4.16"
+    "dompurify": "3.5.0"
   }
 }

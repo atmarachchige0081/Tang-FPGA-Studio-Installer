@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { confirmAction } from "../lib/documents";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, ArrowLeft, Braces, CaseSensitive, CheckCircle2, ChevronDown, ChevronRight, CirclePlus, FileCode2, FilePlus2, Files, Folder, FolderOpen, FolderPlus, GitBranch, MoreHorizontal, PackageCheck, RefreshCw, ReplaceAll, Search, Sparkles, X } from "lucide-react";
 import { bridge } from "../lib/bridge";
 import { searchableSymbols } from "../lib/hdl-intelligence";
@@ -14,8 +15,8 @@ function TreeNode({ node, depth = 0 }: { node: ProjectNode; depth?: number }): R
   const activate = async () => {
     if (node.kind === "directory") return setExpanded((value) => !value);
     try {
-      const content = await bridge.readText(root, node.path);
-      openFile({ path: node.path, name: fileName(node.path), language: languageForPath(node.path), content, savedContent: content });
+      const { content, readOnlyReason } = await bridge.previewText(root, node.path);
+      openFile({ path: node.path, name: fileName(node.path), language: readOnlyReason ? "plaintext" : languageForPath(node.path), content, savedContent: content, previewReason: readOnlyReason ?? undefined });
     } catch (error) {
       appendOutput({ jobId: "editor", phase: "open", stream: "stderr", message: error instanceof Error ? error.message : String(error), timestamp: new Date().toISOString() });
     }
@@ -32,6 +33,7 @@ function Explorer(): React.JSX.Element {
   const [createKind, setCreateKind] = useState<"file" | "folder" | null>(null);
   const [entryPath, setEntryPath] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [showGenerated, setShowGenerated] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const refresh = useCallback(async () => {
@@ -58,8 +60,8 @@ function Explorer(): React.JSX.Element {
       const snapshot = await bridge.openProject(root, projectPath);
       refreshProjectTree(snapshot.tree);
       if (createKind === "file") {
-        const content = await bridge.readText(root, created);
-        openFile({ path: created, name: fileName(created), language: languageForPath(created), content, savedContent: content });
+        const { content, readOnlyReason } = await bridge.previewText(root, created);
+        openFile({ path: created, name: fileName(created), language: readOnlyReason ? "plaintext" : languageForPath(created), content, savedContent: content, previewReason: readOnlyReason ?? undefined });
       }
       appendOutput({ jobId: "explorer", phase: "create", stream: "system", message: `Created ${createKind} ${requested}.`, timestamp: new Date().toISOString() });
       setCreateKind(null); setEntryPath("");
@@ -69,7 +71,9 @@ function Explorer(): React.JSX.Element {
       appendOutput({ jobId: "explorer", phase: "create", stream: "stderr", message, timestamp: new Date().toISOString() });
     } finally { setBusy(false); }
   };
-  return <><div className="sidebar-heading"><span>EXPLORER</span><div><button title="New file" aria-label="New file" onClick={() => beginCreate("file")}><CirclePlus size={14}/></button><button title="Refresh Explorer" aria-label="Refresh Explorer" onClick={() => void refresh()} disabled={busy}><RefreshCw className={busy ? "spin" : ""} size={14}/></button><button title="More Explorer actions" aria-label="More Explorer actions" onClick={() => setMenuOpen((value) => !value)}><MoreHorizontal size={14}/></button></div></div>{menuOpen && <div className="explorer-actions"><button onClick={() => beginCreate("file")}><FilePlus2 size={13}/> New file</button><button onClick={() => beginCreate("folder")}><FolderPlus size={13}/> New folder</button><button onClick={() => setActivity("search")}><Search size={13}/> Find in project</button></div>}{createKind && <form className="explorer-create" onSubmit={(event) => void createEntry(event)}><div><span>{createKind === "file" ? <FilePlus2 size={13}/> : <FolderPlus size={13}/>} New {createKind}</span><button type="button" aria-label="Cancel new entry" onClick={() => setCreateKind(null)}><X size={12}/></button></div><input autoFocus aria-label={`New ${createKind} path`} value={entryPath} onChange={(event) => setEntryPath(event.target.value)} placeholder={createKind === "file" ? "rtl/new_module.sv" : "rtl/components"}/><small>Path is relative to the active project.</small><button className="primary-button" disabled={!entryPath.trim() || busy}>Create</button></form>}{error && <div className="sidebar-message error compact"><AlertCircle size={14}/><span>{error}</span></div>}<div className="project-heading"><ChevronDown size={13}/><strong>{project.toUpperCase()}</strong></div><div className="tree-scroll">{tree.map((node) => <TreeNode node={node} key={node.path}/>)}</div><button className="outline-section" onClick={() => setOutlineOpen((value) => !value)}>{outlineOpen ? <ChevronDown size={13}/> : <ChevronRight size={13}/>}<strong>HDL OUTLINE</strong><span>{hdlIndex?.symbols.length ?? 0} symbols</span></button>{outlineOpen && <div className="outline-tree">{hdlIndex?.modules.map((module) => <div key={`${module.file}:${module.name}`}><button onClick={() => void openWorkspaceLocation(module.file, module.line, 1)}><Braces size={12}/><strong>{module.name}</strong>{module.name === hdlIndex.top && <small>TOP</small>}</button>{hdlIndex.instances.filter((instance) => instance.parentModule === module.name).map((instance) => <button className="outline-instance" key={`${instance.file}:${instance.line}:${instance.instanceName}`} onClick={() => void openWorkspaceLocation(instance.file, instance.line, 1)}><span>└</span><code>{instance.instanceName}</code><small>{instance.moduleName}</small></button>)}</div>)}{intelligenceStatus === "indexing" && <div className="outline-state"><RefreshCw className="spin" size={12}/> Indexing project…</div>}{intelligenceStatus === "degraded" && <div className="outline-state warning"><AlertCircle size={12}/> Syntax highlighting remains available.</div>}</div>}<div className="outline-section"><ChevronRight size={13}/><strong>DEPENDENCIES</strong><span>{hdlIndex?.instances.length ?? 0} instances</span></div></>;
+  const generated = tree.some((node) => node.kind === "directory" && node.name.toLowerCase() === "build");
+  const visibleTree = showGenerated ? tree : tree.filter((node) => node.kind !== "directory" || node.name.toLowerCase() !== "build");
+  return <><div className="sidebar-heading"><span>EXPLORER</span><div><button title="New file" aria-label="New file" onClick={() => beginCreate("file")}><CirclePlus size={14}/></button><button title="Refresh Explorer" aria-label="Refresh Explorer" onClick={() => void refresh()} disabled={busy}><RefreshCw className={busy ? "spin" : ""} size={14}/></button><button title="More Explorer actions" aria-label="More Explorer actions" onClick={() => setMenuOpen((value) => !value)}><MoreHorizontal size={14}/></button></div></div>{menuOpen && <div className="explorer-actions"><button onClick={() => beginCreate("file")}><FilePlus2 size={13}/> New file</button><button onClick={() => beginCreate("folder")}><FolderPlus size={13}/> New folder</button><button onClick={() => setActivity("search")}><Search size={13}/> Find in project</button><button onClick={() => setShowGenerated((value) => !value)}><Files size={13}/> {showGenerated ? "Hide" : "Show"} generated files</button></div>}{createKind && <form className="explorer-create" onSubmit={(event) => void createEntry(event)}><div><span>{createKind === "file" ? <FilePlus2 size={13}/> : <FolderPlus size={13}/>} New {createKind}</span><button type="button" aria-label="Cancel new entry" onClick={() => setCreateKind(null)}><X size={12}/></button></div><input autoFocus aria-label={`New ${createKind} path`} value={entryPath} onChange={(event) => setEntryPath(event.target.value)} placeholder={createKind === "file" ? "rtl/new_module.sv" : "rtl/components"}/><small>Path is relative to the active project.</small><button className="primary-button" disabled={!entryPath.trim() || busy}>Create</button></form>}{error && <div className="sidebar-message error compact"><AlertCircle size={14}/><span>{error}</span></div>}<div className="project-heading"><ChevronDown size={13}/><strong>{project.toUpperCase()}</strong></div><div className="tree-scroll">{visibleTree.map((node) => <TreeNode node={node} key={node.path}/>)}{generated && <button className="generated-files-toggle" onClick={() => setShowGenerated((value) => !value)}>{showGenerated ? "Hide generated files" : "Show generated files"}</button>}</div><button className="outline-section" onClick={() => setOutlineOpen((value) => !value)}>{outlineOpen ? <ChevronDown size={13}/> : <ChevronRight size={13}/>}<strong>HDL OUTLINE</strong><span>{hdlIndex?.symbols.length ?? 0} symbols</span></button>{outlineOpen && <div className="outline-tree">{hdlIndex?.modules.map((module) => <div key={`${module.file}:${module.name}`}><button onClick={() => void openWorkspaceLocation(module.file, module.line, 1)}><Braces size={12}/><strong>{module.name}</strong>{module.name === hdlIndex.top && <small>TOP</small>}</button>{hdlIndex.instances.filter((instance) => instance.parentModule === module.name).map((instance) => <button className="outline-instance" key={`${instance.file}:${instance.line}:${instance.instanceName}`} onClick={() => void openWorkspaceLocation(instance.file, instance.line, 1)}><span>└</span><code>{instance.instanceName}</code><small>{instance.moduleName}</small></button>)}</div>)}{intelligenceStatus === "indexing" && <div className="outline-state"><RefreshCw className="spin" size={12}/> Indexing project…</div>}{intelligenceStatus === "degraded" && <div className="outline-state warning"><AlertCircle size={12}/> Syntax highlighting remains available.</div>}</div>}<div className="outline-section"><ChevronRight size={13}/><strong>DEPENDENCIES</strong><span>{hdlIndex?.instances.length ?? 0} instances</span></div></>;
 }
 
 type SearchMode = "text" | "files" | "symbols";
@@ -79,7 +83,7 @@ function flattenFiles(nodes: ProjectNode[]): ProjectNode[] {
 }
 
 function WorkspaceSearch(): React.JSX.Element {
-  const { root, projectPath, tree, tabs, hdlIndex, setHdlIndex, reloadFile, appendOutput } = useWorkbench();
+  const { root, projectPath, tree, hdlIndex, setHdlIndex, appendOutput } = useWorkbench();
   const [mode, setMode] = useState<SearchMode>("text");
   const [query, setQuery] = useState("");
   const [replacement, setReplacement] = useState("");
@@ -87,6 +91,9 @@ function WorkspaceSearch(): React.JSX.Element {
   const [textResults, setTextResults] = useState<Array<{ file: string; line: number; column: number; preview: string }>>([]);
   const [loading, setLoading] = useState(false);
   const [replacing, setReplacing] = useState(false);
+  const [searchRevision, setSearchRevision] = useState(0);
+  const scopeRevision = useRef(0);
+  useEffect(() => () => { scopeRevision.current += 1; }, [root, projectPath]);
   const [error, setError] = useState("");
   const files = useMemo(() => flattenFiles(tree), [tree]);
 
@@ -103,7 +110,9 @@ function WorkspaceSearch(): React.JSX.Element {
   useEffect(() => {
     if (hdlIndex || !root) return;
     setHdlIndex(null, "indexing");
-    void bridge.hdlIndex(root, projectPath).then((value) => setHdlIndex(value, "ready")).catch(() => setHdlIndex(null, "degraded"));
+    let disposed = false;
+    void bridge.hdlIndex(root, projectPath).then((value) => { if (!disposed) setHdlIndex(value, "ready"); }).catch(() => { if (!disposed) setHdlIndex(null, "degraded"); });
+    return () => { disposed = true; };
   }, [hdlIndex, root, projectPath, setHdlIndex]);
 
   useEffect(() => {
@@ -114,12 +123,13 @@ function WorkspaceSearch(): React.JSX.Element {
     }
     let disposed = false;
     setLoading(true);
+    setTextResults([]);
     setError("");
     const timer = window.setTimeout(() => {
       void bridge.searchProject(root, projectPath, query).then((results) => { if (!disposed) setTextResults(results); }).catch((reason: unknown) => { if (!disposed) setError(reason instanceof Error ? reason.message : String(reason)); }).finally(() => { if (!disposed) setLoading(false); });
     }, 220);
     return () => { disposed = true; window.clearTimeout(timer); };
-  }, [mode, query, root, projectPath]);
+  }, [mode, query, root, projectPath, searchRevision]);
 
   const normalized = query.trim().toLowerCase();
   const fileResults = mode === "files" ? files.filter((file) => !normalized || file.path.toLowerCase().includes(normalized)).slice(0, 300) : [];
@@ -128,30 +138,48 @@ function WorkspaceSearch(): React.JSX.Element {
   const resultCount = mode === "text" ? textResults.length : mode === "files" ? fileResults.length : symbolResults.length;
   const replaceAll = async () => {
     const needle = query.trim();
-    if (!needle || replacing || !textResults.length) return;
+    if (!needle || loading || replacing || !textResults.length) return;
+    const operationRevision = scopeRevision.current;
+    const current = () => {
+      const state = useWorkbench.getState();
+      return scopeRevision.current === operationRevision && state.root === root && state.projectPath === projectPath;
+    };
     const matchedFiles = new Set(textResults.map((result) => result.file));
-    if (tabs.some((tab) => matchedFiles.has(tab.path) && tab.content !== tab.savedContent)) {
+    if (useWorkbench.getState().tabs.some((tab) => matchedFiles.has(tab.path) && tab.content !== tab.savedContent)) {
       setError("Save modified matching files before Replace all, so unsaved editor work is never overwritten.");
       return;
     }
-    if (!window.confirm(`Replace every occurrence of “${needle}” across the active project?`)) return;
     setReplacing(true); setError("");
     try {
+      if (!await confirmAction(`Replace every occurrence of “${needle}” across the active project?`)) return;
+      if (!current()) return;
+      if (useWorkbench.getState().tabs.some((tab) => matchedFiles.has(tab.path) && tab.content !== tab.savedContent)) {
+        setError("Save modified matching files before Replace all, so unsaved editor work is never overwritten.");
+        return;
+      }
       const summary = await bridge.replaceProject(root, projectPath, needle, replacement);
       for (const path of summary.files) {
-        if (tabs.some((tab) => tab.path === path)) reloadFile(path, await bridge.readText(root, path));
+        if (!current()) break;
+        if (useWorkbench.getState().tabs.some((tab) => tab.path === path)) {
+          const content = await bridge.readText(root, path);
+          // The user can type while either native operation is awaiting I/O.
+          if (current()) useWorkbench.getState().syncFile(path, content, false);
+        }
       }
-      setHdlIndex(null, "idle");
-      setTextResults(await bridge.searchProject(root, projectPath, needle));
-      appendOutput({ jobId: "search", phase: "replace", stream: "system", message: `Replaced ${summary.replacements} match${summary.replacements === 1 ? "" : "es"} in ${summary.filesChanged} file${summary.filesChanged === 1 ? "" : "s"}.`, timestamp: new Date().toISOString() });
+      if (current()) {
+        setHdlIndex(null, "idle");
+        // Re-run the search effect with the latest query, not this handler's old one.
+        setSearchRevision((revision) => revision + 1);
+      }
+      appendOutput({ jobId: "search", phase: "replace", stream: "system", message: `Replaced ${summary.replacements} match${summary.replacements === 1 ? "" : "es"} in ${summary.filesChanged} file${summary.filesChanged === 1 ? "" : "s"} (${projectPath === "." ? root : projectPath}).`, timestamp: new Date().toISOString() });
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : String(reason);
-      setError(message);
-      appendOutput({ jobId: "search", phase: "replace", stream: "stderr", message, timestamp: new Date().toISOString() });
+      if (current()) setError(message);
+      appendOutput({ jobId: "search", phase: "replace", stream: "stderr", message: `${projectPath === "." ? root : projectPath}: ${message}`, timestamp: new Date().toISOString() });
     } finally { setReplacing(false); }
   };
 
-  return <div className="workspace-search"><div className="sidebar-heading"><span>PROJECT SEARCH</span><strong>{resultCount}</strong></div><div className="search-modes" role="tablist"><button role="tab" aria-selected={mode === "text"} className={mode === "text" ? "active" : ""} onClick={() => setMode("text")}><CaseSensitive size={13}/> Text</button><button role="tab" aria-selected={mode === "files"} className={mode === "files" ? "active" : ""} onClick={() => setMode("files")}><Files size={13}/> Files</button><button role="tab" aria-selected={mode === "symbols"} className={mode === "symbols" ? "active" : ""} onClick={() => setMode("symbols")}><Braces size={13}/> Symbols</button></div><div className="workspace-search-input">{mode === "text" && <button className="replace-toggle" aria-label="Toggle Replace" title="Toggle Replace" onClick={() => setReplaceVisible((value) => !value)}>{replaceVisible ? <ChevronDown size={13}/> : <ChevronRight size={13}/>}</button>}<Search size={14}/><input aria-label="Find in project" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder={mode === "text" ? "Search project text" : mode === "files" ? "Go to file" : "Go to symbol"}/>{loading && <RefreshCw className="spin" size={13}/>}</div>{mode === "text" && replaceVisible && <div className="search-replace-row"><input aria-label="Replace in project" value={replacement} onChange={(event) => setReplacement(event.target.value)} placeholder="Replace with"/><button title="Replace all matches" aria-label="Replace all matches" disabled={!textResults.length || replacing} onClick={() => void replaceAll()}><ReplaceAll className={replacing ? "spin" : ""} size={14}/></button></div>}{error && <div className="search-state error"><AlertCircle size={14}/>{error}</div>}<div className="search-results">{mode === "text" && textResults.map((result) => <button key={`${result.file}:${result.line}:${result.column}`} onClick={() => open(result.file, result.line, result.column)}><div><strong>{fileName(result.file)}</strong><code>{result.line}:{result.column}</code></div><span>{result.preview}</span><small>{result.file}</small></button>)}{mode === "files" && fileResults.map((file) => <button key={file.path} onClick={() => open(file.path)}><div><FileCode2 size={13}/><strong>{file.name}</strong></div><small>{file.path}</small></button>)}{mode === "symbols" && symbolResults.map((symbol) => <button key={`${symbol.file}:${symbol.line}:${symbol.name}`} onClick={() => open(symbol.file, symbol.line, symbol.column)}><div><Braces size={13}/><strong>{symbol.name}</strong><code>{symbol.kind}</code></div><span>{symbol.detail}</span><small>{symbol.file}:{symbol.line}</small></button>)}{!loading && normalized && !resultCount && <div className="search-state">No {mode} matches in the active project.</div>}{!normalized && <div className="search-state">{mode === "text" ? "Type to search every source file. Generated build files are skipped." : mode === "files" ? "Type a filename, or browse every project file." : "Search modules, ports, signals, parameters, functions, and tasks."}</div>}</div></div>;
+  return <div className="workspace-search"><div className="sidebar-heading"><span>PROJECT SEARCH</span><strong>{resultCount}</strong></div><div className="search-modes" role="tablist"><button role="tab" aria-selected={mode === "text"} className={mode === "text" ? "active" : ""} onClick={() => setMode("text")}><CaseSensitive size={13}/> Text</button><button role="tab" aria-selected={mode === "files"} className={mode === "files" ? "active" : ""} onClick={() => setMode("files")}><Files size={13}/> Files</button><button role="tab" aria-selected={mode === "symbols"} className={mode === "symbols" ? "active" : ""} onClick={() => setMode("symbols")}><Braces size={13}/> Symbols</button></div><div className="workspace-search-input">{mode === "text" && <button className="replace-toggle" aria-label="Toggle Replace" title="Toggle Replace" onClick={() => setReplaceVisible((value) => !value)}>{replaceVisible ? <ChevronDown size={13}/> : <ChevronRight size={13}/>}</button>}<Search size={14}/><input aria-label="Find in project" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder={mode === "text" ? "Search project text" : mode === "files" ? "Go to file" : "Go to symbol"}/>{loading && <RefreshCw className="spin" size={13}/>}</div>{mode === "text" && replaceVisible && <div className="search-replace-row"><input aria-label="Replace in project" value={replacement} onChange={(event) => setReplacement(event.target.value)} placeholder="Replace with"/><button title="Replace all matches" aria-label="Replace all matches" disabled={loading || !textResults.length || replacing} onClick={() => void replaceAll()}><ReplaceAll className={replacing ? "spin" : ""} size={14}/></button></div>}{error && <div className="search-state error"><AlertCircle size={14}/>{error}</div>}<div className="search-results">{mode === "text" && textResults.map((result) => <button key={`${result.file}:${result.line}:${result.column}`} onClick={() => open(result.file, result.line, result.column)}><div><strong>{fileName(result.file)}</strong><code>{result.line}:{result.column}</code></div><span>{result.preview}</span><small>{result.file}</small></button>)}{mode === "files" && fileResults.map((file) => <button key={file.path} onClick={() => open(file.path)}><div><FileCode2 size={13}/><strong>{file.name}</strong></div><small>{file.path}</small></button>)}{mode === "symbols" && symbolResults.map((symbol) => <button key={`${symbol.file}:${symbol.line}:${symbol.name}`} onClick={() => open(symbol.file, symbol.line, symbol.column)}><div><Braces size={13}/><strong>{symbol.name}</strong><code>{symbol.kind}</code></div><span>{symbol.detail}</span><small>{symbol.file}:{symbol.line}</small></button>)}{!loading && normalized && !resultCount && <div className="search-state">No {mode} matches in the active project.</div>}{!normalized && <div className="search-state">{mode === "text" ? "Type to search every source file. Generated build files are skipped." : mode === "files" ? "Type a filename, or browse every project file." : "Search modules, ports, signals, parameters, functions, and tasks."}</div>}</div></div>;
 }
 
 function Placeholder({ title, text, action, onAction }: { title: string; text: string; action: string; onAction: () => void }): React.JSX.Element {
@@ -226,7 +254,8 @@ function Extensions(): React.JSX.Element {
 }
 
 export function Sidebar(): React.JSX.Element {
-  const { activity, setView } = useWorkbench();
+  const { activity, setView, project, openProjectWizard } = useWorkbench();
+  if (!project) return <aside className="sidebar"><div className="sidebar-heading"><span>EXPLORER</span></div><div className="sidebar-start"><FolderOpen size={21}/><strong>No project open</strong><p>Choose a project to see its files here.</p><button onClick={() => window.dispatchEvent(new Event("fpga-studio:open-project"))}>Open project</button><button onClick={openProjectWizard}>New project</button></div></aside>;
   const panels: Record<typeof activity, React.JSX.Element> = {
     explorer: <Explorer/>,
     search: <WorkspaceSearch/>,

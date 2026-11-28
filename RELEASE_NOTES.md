@@ -1,55 +1,53 @@
-# Tang FPGA Studio Installer v3.5.0
+# Tang FPGA Studio Installer v3.6.0
 
 This one-file Windows installer was generated automatically from the verified
-[v3.5.0 Studio release](https://github.com/atmarachchige0081/Tang-FPGA-Studio/releases/tag/v3.5.0). It includes the IDE, learning projects,
-first-launch release notes, netlist viewer, and the dependency setup workflow.
+[v3.6.0 Studio release](https://github.com/atmarachchige0081/Tang-FPGA-Studio/releases/tag/v3.6.0). It includes the IDE, learning projects,
+the welcome workflow, netlist viewer, and the dependency setup workflow.
 
-Download `TangPrimerFPGAStudio-Setup-3.5.0.exe` and verify the adjacent
+Download `TangPrimerFPGAStudio-Setup-3.6.0.exe` and verify the adjacent
 SHA-256 file or GitHub build-provenance attestation before installation.
 
 ## Studio release notes
 
-# Tang FPGA Studio 3.5.0
+# Tang FPGA Studio 3.6.0
 
-Windows and Ubuntu now share the same native FPGA workbench.
+Studio now starts with a dedicated progress splash and a calm welcome page.
+Your recent projects are visible, but none is opened until you choose it. The
+Explorer and project-specific tools appear when a project is active.
 
-- Ubuntu 22.04, 24.04 and 26.04 x86_64 support, with `.deb` and AppImage packages,
-  native FPGA tools, PowerShell 7 and Linux USB/serial setup.
-- A simpler retro workspace with dark/light themes, readable controls and
-  resizable Explorer, assistant and output panels.
-- Open existing project folders with Ctrl+O, including portable Studio projects
-  and older build configurations.
-- A real PowerShell/Bash terminal with working input, cancellation and recovery.
-- Live editor updates for saved external and AI edits, explicit unsaved-conflict
-  handling, persistent change markers and native read-only before/after review.
-- Assistant reconnection across projects, accessible approvals, steering,
-  optional inline suggestions and separate component recovery.
+![Studio 3.6 welcome screen](https://raw.githubusercontent.com/atmarachchige0081/Tang-FPGA-Studio/v3.6.0/docs/images/studio-main.png)
 
-## Downloads and setup
+## Highlights
 
-Choose the Windows x64 NSIS installer, Ubuntu x86_64 `.deb`, or x86_64 AppImage.
-Verify downloaded files against the attached SHA-256 checksums.
-The separate [Windows one-file installer](https://github.com/atmarachchige0081/Tang-FPGA-Studio-Installer/releases)
-adds guided toolchain setup; its publication runs separately, so check the version.
+- A separate startup window reports workspace, plugin and tool checks. If a
+  check needs attention, Studio offers a recovery path instead of appearing
+  stuck. The saved light/dark theme is applied before splash content paints.
+- Continue the last project, open another folder, or create a new one from the
+  welcome page. The project wizard keeps its fields and actions reachable in
+  compact windows.
+- Read `.json`, `.log` and `.vcd` files in the editor. Logs and waveforms are
+  read-only; very large files show only a bounded first portion. Non-UTF-8 text
+  is also read-only to avoid damaging original bytes.
+- Search and workbench controls have cleaner spacing and responsive behavior.
+- Duplicate project creation no longer risks deleting the existing folder.
+  If a new project's failed setup cannot be fully cleaned up, the error names
+  the partial folder so it can be inspected safely.
 
-See [Windows installation](https://github.com/atmarachchige0081/Tang-FPGA-Studio/blob/v3.5.0/INSTALL.md) and [Ubuntu setup](https://github.com/atmarachchige0081/Tang-FPGA-Studio/blob/v3.5.0/docs/LINUX.md).
-Packages do not include the full FPGA toolchain. AppImages use the host GTK/WebKit
-libraries. Console 60K place/route requires Gowin EDA. AI requests require your own
-Codex authentication; ordinary editing and FPGA commands work without AI.
+![Studio 3.6 custom project wizard](https://raw.githubusercontent.com/atmarachchige0081/Tang-FPGA-Studio/v3.6.0/docs/images/studio-custom-project.png)
 
-## Verification limits
+## Get started
 
-Release checks cover frontend/native regressions, Windows installation and smoke,
-Ubuntu native UI/package workflows and software FPGA builds. Logs and results are
-retained in the release commit's GitHub Actions runs. See [validation scope](https://github.com/atmarachchige0081/Tang-FPGA-Studio/blob/v3.5.0/docs/LINUX_VALIDATION.md).
-No cloud hardware result is claimed. Physical JTAG, flash, UART and analyzer
-acceptance require a connected board. Change-review snapshots are bounded and
-in memory; restart begins a new baseline, so use Git for durable history.
+Download the Windows desktop package or Ubuntu `.deb`/AppImage from the
+[Studio release](https://github.com/atmarachchige0081/Tang-FPGA-Studio/releases/tag/v3.6.0).
+Windows beginners can use the matching [guided one-file installer](https://github.com/atmarachchige0081/Tang-FPGA-Studio-Installer/releases/tag/v3.6.0)
+after its separate build finishes. It guides FPGA toolchain setup; the native
+Studio package by itself does not include the full toolchain. See the
+[Windows](https://github.com/atmarachchige0081/Tang-FPGA-Studio/blob/v3.6.0/INSTALL.md) and [Linux](https://github.com/atmarachchige0081/Tang-FPGA-Studio/blob/v3.6.0/docs/LINUX.md) setup guides.
 
-## Build and validation
+## Verification scope
 
-Release commit: `987fb116c5a87e9e187854213c99a39ab86ca726`.
-
-- [Quality gates](https://github.com/atmarachchige0081/Tang-FPGA-Studio/actions/runs/38870442488)
-- [Windows MSVC package validation](https://github.com/atmarachchige0081/Tang-FPGA-Studio/actions/runs/38870464409)
-- [Ubuntu native application](https://github.com/atmarachchige0081/Tang-FPGA-Studio/actions/runs/38870442417)
+Frontend and native tests, source checks, layout checks and release packaging
+run before publication. GitHub Actions validates clean Windows and Ubuntu
+builds and attaches packages after their gates pass. These checks do not claim
+physical-board JTAG, flash or UART acceptance for every board revision; verify
+your own hardware before relying on a persistent flash write.

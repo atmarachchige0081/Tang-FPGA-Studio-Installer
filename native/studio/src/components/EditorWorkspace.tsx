@@ -227,6 +227,7 @@ export function EditorWorkspace(): React.JSX.Element {
   useEffect(() => { inlineStatus = setSuggestionStatus; return () => { inlineStatus = () => undefined; }; }, []);
   const [index, setIndex] = useState<HdlIndex>(liveIndex);
   const editorRef = useRef<MonacoEditor | null>(null);
+  const [editorReady, setEditorReady] = useState(false);
   const highlights = useRef<import("monaco-editor").editor.IEditorDecorationsCollection | null>(null);
   const active = tabs.find((tab) => tab.path === activePath);
   const activeChange = fileChanges.find((change) => change.path === activePath);
@@ -280,7 +281,7 @@ export function EditorWorkspace(): React.JSX.Element {
     editorRef.current.revealPositionInCenter(position);
     editorRef.current.focus();
     clearNavigation();
-  }, [navigation, activePath, clearNavigation]);
+  }, [navigation, activePath, clearNavigation, editorReady]);
 
   const openSymbol = async (editor: MonacoEditor) => {
     const position = editor.getPosition();
@@ -314,18 +315,21 @@ export function EditorWorkspace(): React.JSX.Element {
       setEditorCursor(selection.positionLineNumber, selection.positionColumn);
     });
     applyHdlMarkers();
+    // Navigation may arrive before the asynchronously loaded editor mounts.
+    setEditorReady(true);
   };
 
   return (
     <section className="editor-workspace">
       <div className="editor-tabs" role="tablist">
-        {tabs.map((tab) => <button role="tab" aria-selected={tab.path === activePath} className={tab.path === activePath ? "active" : ""} key={tab.path} onClick={() => openFile(tab)}><Code2 size={14}/><span>{tab.name}</span>{tab.content !== tab.savedContent && <span className="dirty-dot" title="Unsaved"/>}<X size={13} onClick={(event) => { event.stopPropagation(); if (confirmDiscardUnsaved([tab])) closeFile(tab.path); }}/></button>)}
+        {tabs.map((tab) => <button role="tab" aria-selected={tab.path === activePath} className={tab.path === activePath ? "active" : ""} key={tab.path} onClick={() => openFile(tab)}><Code2 size={14}/><span>{tab.name}</span>{tab.content !== tab.savedContent && <span className="dirty-dot" title="Unsaved"/>}<X size={13} onClick={async (event) => { event.stopPropagation(); if (await confirmDiscardUnsaved([tab])) closeFile(tab.path); }}/></button>)}
       </div>
       {active ? <>
+        {active.previewReason && <div className="external-file-notice preview-notice" role="status"><span>{active.previewReason}</span></div>}
         {(active.externalContent !== undefined || active.externalMissing) && <div className="external-file-notice" role="alert"><span>{active.externalMissing ? "This file was removed outside Studio. Your editor buffer is preserved." : "This file changed on disk. Your unsaved edits are preserved."}</span>{active.externalContent !== undefined && <><button onClick={() => useWorkbench.getState().reloadFile(active.path,active.externalContent!)}>Load disk version</button><button onClick={() => useWorkbench.getState().keepLocalFile(active.path)}>Keep my edits</button></>}</div>}
         <div className="breadcrumbs"><button className="inline-toggle" aria-pressed={inlineEnabled} title="Use your connected Codex account for HDL ghost text. Sends nearby code only when enabled. Tab accepts, Esc dismisses, Alt+\\ requests a suggestion." onClick={() => { const next = !inlineEnabled; setInlineEnabled(next); setInlineSuggestions(next); setSuggestionStatus(next ? "Tab accepts · Esc dismisses" : ""); }}>AI suggestions {inlineEnabled ? "on" : "off"}</button>{inlineEnabled && <button className="inline-toggle" title="Request ghost text (Alt+Backslash)" onClick={() => { editorRef.current?.focus(); void editorRef.current?.getAction("editor.action.inlineSuggest.trigger")?.run(); }}>Suggest</button>}{inlineEnabled && suggestionStatus && <span className="inline-status" title={suggestionStatus}>{suggestionStatus}</span>}<span>{active.path.replaceAll("/", "  ›  ")}</span>{active.externallyUpdated && <span className="external-update-label" title="Clean editor buffers follow changes from the assistant and other tools">Updated from disk</span>}{activeChange && <button className="inline-toggle review-file-button" onClick={()=>openChangeReview(active.path)}><GitCompareArrows size={13}/> Review changes</button>}<span className="breadcrumb-symbol" title={`${index.symbols.length} symbols · F12 definition · Shift+F12 references`}>◇ {index.top}</span></div>
         <div className="editor-area">
-          <Editor beforeMount={configureMonaco} onMount={mounted} path={active.path} language={active.language} value={active.content} theme={theme === "light" ? "light" : "vs-dark"} onChange={(value) => updateFile(active.path, value ?? "")} options={{ inlineSuggest: { enabled: inlineEnabled, suppressSuggestions: true }, fontFamily: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace", fontSize: 13, lineHeight: 21, minimap: { enabled: true, scale: 1 }, smoothScrolling: true, cursorSmoothCaretAnimation: "on", renderWhitespace: "selection", bracketPairColorization: { enabled: true }, guides: { bracketPairs: true, indentation: true }, padding: { top: 12 }, automaticLayout: true, formatOnPaste: true, scrollBeyondLastLine: false, wordWrap: "off", snippetSuggestions: "top", tabCompletion: "on", quickSuggestionsDelay: 100, quickSuggestions: { other: true, comments: false, strings: false }, suggestOnTriggerCharacters: true, folding: true, multiCursorModifier: "alt" }}/>
+          <Editor beforeMount={configureMonaco} onMount={mounted} path={active.path} language={active.language} value={active.content} theme={theme === "light" ? "light" : "vs-dark"} onChange={(value) => { if (!active.previewReason) updateFile(active.path, value ?? ""); }} options={{ readOnly: Boolean(active.previewReason), inlineSuggest: { enabled: inlineEnabled && !active.previewReason, suppressSuggestions: true }, fontFamily: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace", fontSize: 13, lineHeight: 21, minimap: { enabled: true, scale: 1 }, smoothScrolling: true, cursorSmoothCaretAnimation: "on", renderWhitespace: "selection", bracketPairColorization: { enabled: true }, guides: { bracketPairs: true, indentation: true }, padding: { top: 12 }, automaticLayout: true, formatOnPaste: true, scrollBeyondLastLine: false, wordWrap: "off", snippetSuggestions: "top", tabCompletion: "on", quickSuggestionsDelay: 100, quickSuggestions: { other: true, comments: false, strings: false }, suggestOnTriggerCharacters: true, folding: true, multiCursorModifier: "alt" }}/>
         </div>
       </> : <div className="empty-editor"><CircleX size={30}/><h2>No source file open</h2><p>Select a file from Explorer or create a module.</p><button className="secondary-button" disabled={!firstSource} onClick={() => void openFirstSource()}><GitCompareArrows size={15}/> Open first HDL source</button></div>}
     </section>

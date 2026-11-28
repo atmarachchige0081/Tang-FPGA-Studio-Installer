@@ -160,4 +160,103 @@ describe("native AI Assistant panel", () => {
     expect(screen.getByText("echo restore-review")).toBeTruthy();
   });
 
+  async function readyWithHistory() {
+    vi.spyOn(bridge,"aiThreadList").mockResolvedValue({data:[{id:"saved-thread",name:"Saved conversation"}]});
+    render(<AiPanel/>);
+    fireEvent.click(await screen.findByRole("button",{name:/Connect agent/i}));
+    fireEvent.click(await screen.findByRole("button",{name:/Sign in with ChatGPT/i}));
+    await screen.findByRole("textbox",{name:"Ask AI about this project"});
+  }
+  it("prevents switching saved threads during a running turn",async()=>{
+    const resume=vi.spyOn(bridge,"aiThreadResume");
+    vi.spyOn(bridge,"aiTurnStart").mockResolvedValue({turn:{id:"running",status:"inProgress"}});
+    await readyWithHistory();
+    fireEvent.change(screen.getByRole("textbox",{name:"Ask AI about this project"}),{target:{value:"Explain"}});
+    fireEvent.click(screen.getByRole("button",{name:"Send"}));
+    await screen.findByRole("button",{name:"Stop"});
+    fireEvent.click(screen.getByRole("button",{name:"AI conversation history"}));
+    fireEvent.click(await screen.findByRole("button",{name:/Saved conversation/}));
+    expect(resume).not.toHaveBeenCalled();
+  });
+  it("ignores history returned after switching projects",async()=>{
+    let finish!: (value:Record<string,unknown>)=>void;
+    vi.spyOn(bridge,"aiThreadResume").mockResolvedValue({thread:{id:"saved-thread"}});
+    vi.spyOn(bridge,"aiThreadRead").mockReturnValue(new Promise(resolve=>{finish=resolve;}));
+    await readyWithHistory();
+    fireEvent.click(screen.getByRole("button",{name:"AI conversation history"}));
+    fireEvent.click(await screen.findByRole("button",{name:/Saved conversation/}));
+    await waitFor(()=>expect(bridge.aiThreadRead).toHaveBeenCalled());
+    useWorkbench.setState({projectPath:"projects/new",project:"New"});
+    await waitFor(()=>expect(screen.getByText("Project: New")).toBeTruthy());
+    finish({thread:{turns:[{items:[{type:"agentMessage",id:"old",text:"STALE_HISTORY"}]}]}});
+    await new Promise(resolve=>setTimeout(resolve,0));
+    expect(screen.queryByText("STALE_HISTORY")).toBeNull();
+  });
+  it("prevents clearing a conversation while its first thread is being created",async()=>{
+    vi.spyOn(bridge,"aiThreadStart").mockReturnValue(new Promise(()=>undefined));
+    await readyWithHistory();
+    fireEvent.change(screen.getByRole("textbox",{name:"Ask AI about this project"}),{target:{value:"Explain"}});
+    fireEvent.click(screen.getByRole("button",{name:"Send"}));
+    await waitFor(()=>expect(bridge.aiThreadStart).toHaveBeenCalled());
+    expect((screen.getByRole("button",{name:"New AI conversation"}) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("ignores an old account-refresh failure after switching projects",async()=>{
+    await readyWithHistory();
+    const account=await bridge.aiAccount(false);
+    let reject!: (reason:Error)=>void;
+    vi.spyOn(bridge,"aiAccount").mockReturnValueOnce(new Promise((_resolve,fail)=>{reject=fail;})).mockResolvedValue(account);
+    window.dispatchEvent(new CustomEvent("fpga-ai-demo",{detail:{method:"account/updated",params:{},timestamp:""}}));
+    await waitFor(()=>expect(bridge.aiAccount).toHaveBeenCalled());
+    useWorkbench.getState().setWorkspace("Browser preview","New account project","other",[]);
+    await screen.findByText("Project: New account project");
+    reject(Error("STALE_ACCOUNT_ERROR"));
+    await new Promise(resolve=>setTimeout(resolve,0));
+    expect(screen.queryByText("STALE_ACCOUNT_ERROR")).toBeNull();
+  });
+
+  it("previews and removes files before sending the selected image and RTL content", async () => {
+    const send = vi.spyOn(bridge, "aiTurnStart");
+    render(<AiPanel/>);
+    fireEvent.click(await screen.findByRole("button", { name: "Connect agent" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in with ChatGPT" }));
+    await screen.findByRole("textbox", { name: "Ask AI about this project" });
+    const image = new File([new Uint8Array([137,80,78,71,13,10,26,10])], "board.png", {type:"image/png"});
+    const source = new File(["module top; endmodule"], "top.sv");
+    fireEvent.change(screen.getByLabelText("Attach images or text files"), {target:{files:[image, source]}});
+    await screen.findByRole("button", {name:"Remove attachment top.sv"});
+    expect(screen.getByAltText("Attachment: board.png")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", {name:"Remove attachment top.sv"}));
+    expect(screen.queryByRole("button", {name:"Remove attachment top.sv"})).toBeNull();
+    fireEvent.change(screen.getByLabelText("Attach images or text files"), {target:{files:[source]}});
+    await screen.findByRole("button", {name:"Remove attachment top.sv"});
+    fireEvent.change(screen.getByRole("textbox", {name:"Ask AI about this project"}), {target:{value:"Explain the wiring and source"}});
+    fireEvent.click(screen.getByRole("button", {name:"Send"}));
+    await waitFor(()=>expect(send).toHaveBeenCalled());
+    expect(send.mock.calls[0]?.[2].attachments).toEqual([
+      {kind:"image",name:"board.png",dataUrl:"data:image/png;base64,iVBORw0KGgo="},
+      {kind:"text",name:"top.sv",text:"module top; endmodule"},
+    ]);
+    await waitFor(()=>expect(screen.queryByRole("button",{name:"Remove attachment top.sv"})).toBeNull());
+    expect(screen.getByLabelText("Sent attachments")).toBeTruthy();
+  });
+
+  it("retains attachments after a failed send and includes them on Retry", async () => {
+    const send=vi.spyOn(bridge,"aiTurnStart").mockRejectedValueOnce(new Error("Provider temporarily unavailable"));
+    render(<AiPanel/>);
+    fireEvent.click(await screen.findByRole("button", {name:"Connect agent"}));
+    fireEvent.click(await screen.findByRole("button", {name:"Sign in with ChatGPT"}));
+    await screen.findByRole("textbox", {name:"Ask AI about this project"});
+    fireEvent.change(screen.getByLabelText("Attach images or text files"),{target:{files:[new File(["module top; endmodule"],"top.sv")]}});
+    await screen.findByRole("button",{name:"Remove attachment top.sv"});
+    await waitFor(() => expect((screen.getByRole("button", {name:"Send"}) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button",{name:"Send"}));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    await screen.findByRole("button",{name:"Retry"});
+    expect(screen.getByRole("button",{name:"Remove attachment top.sv"})).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:"Retry"}));
+    await waitFor(()=>expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls[1]?.[2].attachments).toEqual(send.mock.calls[0]?.[2].attachments);
+  });
+
 });

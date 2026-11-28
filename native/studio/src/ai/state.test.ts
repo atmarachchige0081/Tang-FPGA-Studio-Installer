@@ -61,4 +61,42 @@ describe("AI conversation protocol reducer", () => {
     const result = reduceAiEvent(running, event("turn/completed", { turn: { id: "old-turn", status: "completed" } }));
     expect(result).toBe(running);
   });
+
+  it("keeps a failed send available for retry when an old turn finishes", () => {
+    const failed = { ...initialAiConversation, error: "Provider temporarily unavailable" };
+    const result = reduceAiEvent(failed, event("turn/completed", { turn: { id: "old-turn", status: "completed" } }));
+    expect(result).toBe(failed);
+  });
+});
+
+it("replaces partial streamed text with the authoritative completed message", () => {
+ let state=reduceAiEvent(initialAiConversation,{method:"item/agentMessage/delta",params:{itemId:"a",delta:"partial"},timestamp:""});
+ state=reduceAiEvent(state,{method:"item/completed",params:{item:{id:"a",type:"agentMessage",text:"complete final answer"}},timestamp:""});
+ expect(state.messages[0]?.text).toBe("complete final answer");
+});
+it("keeps a retrying provider turn active and preserves pending approvals", () => {
+ const state=reduceAiEvent({...initialAiConversation,running:true,turnId:"turn-1"},{method:"item/commandExecution/requestApproval",requestId:7,params:{command:"read source"},timestamp:""});
+ const next=reduceAiEvent(state,{method:"error",params:{error:{message:"Retrying connection"},willRetry:true},timestamp:""});
+ expect(next.running).toBe(true);
+ expect(next.turnId).toBe("turn-1");
+ expect(next.approvals).toEqual(state.approvals);
+});
+
+it("still reports a final provider error with its actual message",()=>{
+ const next=reduceAiEvent({...initialAiConversation,running:true,turnId:"t"},{method:"error",params:{error:{message:"Authentication expired"},willRetry:false},timestamp:""});
+ expect(next.running).toBe(false);
+ expect(next.error).toBe("Authentication expired");
+});
+it("ignores delayed events from a previous turn in the same thread",()=>{
+ const current={...initialAiConversation,running:true,turnId:"new-turn"};
+ const next=reduceAiEvent(current,{method:"item/agentMessage/delta",params:{turnId:"old-turn",itemId:"old",delta:"obsolete answer"},timestamp:""});
+ expect(next).toEqual(current);
+});
+
+it("restores structured user text and inline images without loading remote image URLs", () => {
+ const image="data:image/png;base64,iVBORw0KGgo=";
+ const messages=messagesFromThread({thread:{turns:[{items:[{type:"userMessage",id:"user-image",content:[{type:"text",text:"Explain this circuit"},{type:"image",url:image},{type:"image",url:"https://example.com/private.png"}]}]}]}});
+ expect(messages[0]?.text).toContain("Explain this circuit");
+ expect(messages[0]?.text).toContain("preview unavailable");
+ expect(messages[0]?.attachments).toEqual([{kind:"image",name:"image-1.png",dataUrl:image}]);
 });

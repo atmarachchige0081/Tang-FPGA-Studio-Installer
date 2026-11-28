@@ -1,10 +1,11 @@
-import type { AiEvent } from "../types";
+import type { AiAttachment, AiEvent } from "../types";
 
 export interface AiChatMessage {
   id: string;
   role: "user" | "assistant" | "system";
   text: string;
   streaming?: boolean;
+  attachments?: AiAttachment[];
 }
 
 export interface AiActivityItem {
@@ -175,6 +176,8 @@ function approvalFromEvent(state: AiConversationState, event: AiEvent): AiApprov
 }
 
 export function reduceAiEvent(state: AiConversationState, event: AiEvent): AiConversationState {
+  const eventTurn = string(event.params.turnId);
+  if (state.turnId && eventTurn && eventTurn !== state.turnId) return state;
   if (event.method === "turn/started") {
     const turn = record(event.params.turn);
     return { ...state, running: true, turnId: string(turn.id) ?? state.turnId, error: null };
@@ -218,7 +221,8 @@ export function reduceAiEvent(state: AiConversationState, event: AiEvent): AiCon
     const id = string(item.id);
     const status = string(item.status);
     const activities = id ? state.activities.map((activity) => activity.id === id ? { ...activity, status: status === "failed" ? "failed" as const : status === "declined" ? "declined" as const : "completed" as const } : activity) : state.activities;
-    let messages = state.messages.map((message) => id && message.id === id ? { ...message, streaming: false } : message);
+    const finalText = string(item.type) === "agentMessage" ? string(item.text) ?? string(item.message) : undefined;
+    let messages = state.messages.map((message) => id && message.id === id ? { ...message, text: finalText ?? message.text, streaming: false } : message);
     if (id && string(item.type) === "agentMessage" && !messages.some((message) => message.id === id)) {
       const text = string(item.text) ?? string(item.message);
       if (text) messages = [...messages, { id, role: "assistant", text }];
@@ -260,6 +264,8 @@ export function reduceAiEvent(state: AiConversationState, event: AiEvent): AiCon
   if (event.method === "turn/completed") {
     const turn = record(event.params.turn);
     const completedTurnId = string(turn.id);
+    // A late completion must not erase a failed send that the user can retry.
+    if (state.error && !state.running && !state.turnId) return state;
     if (state.turnId && completedTurnId && completedTurnId !== state.turnId) return state;
     const error = record(turn.error);
     const message = string(error.message);
@@ -277,20 +283,21 @@ export function reduceAiEvent(state: AiConversationState, event: AiEvent): AiCon
       } : item),
     };
   }
+  if (event.method === "error" && event.params.willRetry === true) return state;
   if (event.method === "error" || event.method === "provider/protocolError" || event.method === "provider/stopped") {
     return {
       ...state, running: false, turnId: null, approvals: [], questions: [],
       messages: state.messages.map((item) => ({ ...item, streaming: false })),
       activities: state.activities.map((item) => item.status === "running" ? { ...item, status: "failed" as const } : item),
-      error: string(event.params.message) ?? "The AI provider stopped unexpectedly.",
+      error: string(record(event.params.error).message) ?? string(event.params.message) ?? "The AI provider stopped unexpectedly.",
     };
   }
   return state;
 }
 
-export function appendUserMessage(state: AiConversationState, text: string): AiConversationState {
+export function appendUserMessage(state: AiConversationState, text: string, attachments?: AiAttachment[]): AiConversationState {
   const id = `user-${Date.now()}-${state.messages.length}`;
-  return { ...state, messages: [...state.messages, { id, role: "user", text }], timeline: [...state.timeline, { type: "message", id }] };
+  return { ...state, messages: [...state.messages, { id, role: "user", text, attachments }], timeline: [...state.timeline, { type: "message", id }] };
 }
 
 export function conversationWithHistory(messages: AiChatMessage[]): AiConversationState {
@@ -317,8 +324,20 @@ export function messagesFromThread(value: Record<string, unknown>): AiChatMessag
       const type = string(item.type);
       const id = string(item.id) ?? `history-${messages.length}`;
       if (type === "userMessage") {
-        const text = string(item.text) ?? string(item.message);
-        if (text) messages.push({ id, role: "user", text });
+        const content = Array.isArray(item.content) ? item.content.map(record) : [];
+        const attachments: AiAttachment[] = [];
+        const parts: string[] = [];
+        for (const input of content) {
+          if (input.type === "text" && typeof input.text === "string") parts.push(input.text);
+          if (input.type === "image" || input.type === "localImage") {
+            const url = string(input.url) ?? "";
+            const mime = /^data:image\/(png|jpeg|gif|webp);base64,/.exec(url)?.[1];
+            if (mime && url.length <= 2_796_240 && attachments.length < 6) attachments.push({ kind: "image", name: `image-${attachments.length + 1}.${mime === "jpeg" ? "jpg" : mime}`, dataUrl: url });
+            else parts.push("[Image attached to this earlier message; preview unavailable]");
+          }
+        }
+        const text = string(item.text) ?? string(item.message) ?? parts.join("\n\n");
+        if (text || attachments.length) messages.push({ id, role: "user", text, attachments: attachments.length ? attachments : undefined });
       } else if (type === "agentMessage") {
         const text = string(item.text) ?? string(item.message);
         if (text) messages.push({ id, role: "assistant", text });
