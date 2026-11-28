@@ -105,7 +105,7 @@ jobs:
 
           This one-file Windows installer was generated automatically from the verified
           [$tag Studio release]($($upstream.html_url)). It includes the IDE, learning projects,
-          first-launch release notes, netlist viewer, and the dependency setup workflow.
+          the welcome workflow, netlist viewer, and the dependency setup workflow.
 
           Download ``TangPrimerFPGAStudio-Setup-$($tag.Substring(1)).exe`` and verify the adjacent
           SHA-256 file or GitHub build-provenance attestation before installation.
