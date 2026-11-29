@@ -25,6 +25,11 @@ viewing waveforms, building bitstreams, and programming Sipeed Tang Nano
 5. Keep **Create a desktop shortcut** selected and finish installation.
 6. Double-click **Tang FPGA Studio** on the Desktop.
 
+Use this guided setup for first-time installation. The Windows `.exe` in the
+main Studio repository's release is app-only: it opens with a starter workspace
+but does not ask to download the FPGA toolchain. This guided setup offers the
+verified toolchain download again even when upgrading an existing installation.
+
 The first setup can take several minutes because it downloads and verifies the
 approximately 1.9 GB FPGA toolchain. Later launches work offline.
 

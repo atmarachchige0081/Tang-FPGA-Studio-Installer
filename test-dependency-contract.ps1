@@ -34,8 +34,11 @@ if ((Get-FileHash -Algorithm SHA256 -LiteralPath $nativeAgentPath).Hash -ne
 
 Assert-Contains $installer 'Name:\s*"toolchain"[^\r\n]*OSS CAD Suite[^\r\n]*Zadig' `
     'The installer must visibly offer the OSS CAD Suite and Zadig dependency task.'
-Assert-Contains $installer 'Name:\s*"toolchain"[^\r\n]*Flags:\s*checkedonce' `
-    'The dependency task must be selected by default.'
+Assert-Contains $installer 'UsePreviousTasks=no' `
+    'An earlier skipped download must not silently disable tool setup on reinstall.'
+if ($installer -match 'Name:\s*"toolchain"[^\r\n]*Flags:') {
+    throw 'The FPGA dependency task must be selected by default on every interactive install.'
+}
 Assert-Contains $installer "WizardIsTaskSelected\('toolchain'\)" `
     'The installer must execute the selected dependency task.'
 Assert-Contains $installer 'setup-toolchain\.ps1' `

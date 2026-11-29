@@ -24,9 +24,23 @@ if (Test-Path -LiteralPath $testWorkspace) {
 if ($LASTEXITCODE -ne 0) { throw 'Workspace preparation smoke test failed.' }
 
 Write-Host 'Running packaged native workspace/provider smoke test...'
-$arguments = @('--workspace', ('"' + $testWorkspace + '"'), '--smoke-test')
-$process = Start-Process -FilePath $app -ArgumentList $arguments -WorkingDirectory $testWorkspace -Wait -PassThru -WindowStyle Hidden
-if ($process.ExitCode -ne 0) { throw "Native smoke test failed with exit code $($process.ExitCode)" }
+$firstRunProfile = Join-Path $root ('build\first-run-' + [guid]::NewGuid().ToString('N'))
+$previousLocalData = $env:LOCALAPPDATA
+$previousWorkspace = $env:FPGA_STUDIO_WORKSPACE
+try {
+    $env:LOCALAPPDATA = $firstRunProfile
+    Remove-Item Env:FPGA_STUDIO_WORKSPACE -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Path $firstRunProfile -Force | Out-Null
+    $process = Start-Process -FilePath $app -ArgumentList '--smoke-test' -WorkingDirectory $appDirectory -Wait -PassThru -WindowStyle Hidden
+    if ($process.ExitCode -ne 0) { throw "Native first-run smoke test failed with exit code $($process.ExitCode)" }
+    if (-not (Test-Path -LiteralPath (Join-Path $firstRunProfile 'dev.fpgastudio.desktop\workspace\fpga.ps1') -PathType Leaf)) {
+        throw 'Packaged application did not create a writable first-run workspace.'
+    }
+} finally {
+    $env:LOCALAPPDATA = $previousLocalData
+    if ($null -eq $previousWorkspace) { Remove-Item Env:FPGA_STUDIO_WORKSPACE -ErrorAction SilentlyContinue }
+    else { $env:FPGA_STUDIO_WORKSPACE = $previousWorkspace }
+}
 
 $hashFile = "$installer.sha256"
 if (-not (Test-Path -LiteralPath $hashFile)) { throw 'Installer checksum file is missing.' }

@@ -73,9 +73,23 @@ Copy-Item -LiteralPath $builtBinary -Destination (Join-Path $appDirectory 'fpga-
 Copy-Item -LiteralPath (Join-Path $root 'src\Prepare-Workspace.ps1') -Destination $appDirectory -Force
 Copy-Item -LiteralPath (Join-Path $root 'payload\workspace') -Destination (Join-Path $appDirectory 'workspace-template') -Recurse -Force
 $packagedBinary = Join-Path $appDirectory 'fpga-studio.exe'
-$packagedWorkspace = Join-Path $appDirectory 'workspace-template'
-$smokeProcess = Start-Process -FilePath $packagedBinary -ArgumentList @('--workspace', ('"' + $packagedWorkspace + '"'), '--smoke-test') -WindowStyle Hidden -Wait -PassThru
-if ($smokeProcess.ExitCode -ne 0) { throw "Packaged Studio smoke test failed with exit code $($smokeProcess.ExitCode). Refusing to ship this installer." }
+$firstRunProfile = Join-Path $root ('build\first-run-' + [guid]::NewGuid().ToString('N'))
+$previousLocalData = $env:LOCALAPPDATA
+$previousWorkspace = $env:FPGA_STUDIO_WORKSPACE
+try {
+    $env:LOCALAPPDATA = $firstRunProfile
+    Remove-Item Env:FPGA_STUDIO_WORKSPACE -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Path $firstRunProfile -Force | Out-Null
+    $smokeProcess = Start-Process -FilePath $packagedBinary -ArgumentList '--smoke-test' -WorkingDirectory $appDirectory -WindowStyle Hidden -Wait -PassThru
+    if ($smokeProcess.ExitCode -ne 0) { throw "Packaged Studio first-run test failed with exit code $($smokeProcess.ExitCode). Refusing to ship this installer." }
+    if (-not (Test-Path -LiteralPath (Join-Path $firstRunProfile 'dev.fpgastudio.desktop\workspace\fpga.ps1') -PathType Leaf)) {
+        throw 'Packaged Studio did not create its writable workspace. Refusing to ship this installer.'
+    }
+} finally {
+    $env:LOCALAPPDATA = $previousLocalData
+    if ($null -eq $previousWorkspace) { Remove-Item Env:FPGA_STUDIO_WORKSPACE -ErrorAction SilentlyContinue }
+    else { $env:FPGA_STUDIO_WORKSPACE = $previousWorkspace }
+}
 
 $isccCandidates = @(
     (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),

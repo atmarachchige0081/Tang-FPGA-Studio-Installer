@@ -17,6 +17,7 @@ AppUpdatesURL={#MyAppURL}/releases
 DefaultDirName={autopf}\Tang Primer FPGA Studio
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
+UsePreviousTasks=no
 LicenseFile=..\payload\workspace\LICENSE
 OutputDir=..\dist
 OutputBaseFilename=TangPrimerFPGAStudio-Setup-{#MyAppVersion}
@@ -43,7 +44,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: checkedonce
-Name: "toolchain"; Description: "Download and verify OSS CAD Suite (~1.9 GB) and the signed Zadig helper (recommended)"; GroupDescription: "Required FPGA build and programming tools:"; Flags: checkedonce
+Name: "toolchain"; Description: "Download and verify OSS CAD Suite (~1.9 GB) and the signed Zadig helper (recommended)"; GroupDescription: "Required FPGA build and programming tools:"
 Name: "jtagdriver"; Description: "Open Zadig after setup for guided JTAG Interface 0 configuration"; GroupDescription: "Optional hardware setup:"; Flags: unchecked
 
 [Files]

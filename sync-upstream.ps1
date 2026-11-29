@@ -23,6 +23,19 @@ foreach ($required in @('studio\package.json', 'studio\src-tauri\Cargo.toml', 'f
     }
 }
 
+# The source tree is copied into a public installer release. Refuse local
+# untracked projects, credentials, or half-finished edits; release CI checks out
+# an immutable clean tag, so this guard also protects manual synchronization.
+$sourceStatus = & git -C $upstreamRoot status --porcelain --untracked-files=all
+if ($LASTEXITCODE -ne 0 -or $sourceStatus) {
+    throw 'Installer synchronization requires a clean Studio checkout. Commit and review intended release files first; private or untracked projects must not be bundled.'
+}
+$trackedPaths = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($path in (& git -C $upstreamRoot -c core.quotepath=false ls-files)) {
+    [void] $trackedPaths.Add($path.Replace('\', '/'))
+}
+if ($LASTEXITCODE -ne 0) { throw 'Could not enumerate reviewed Studio release files.' }
+
 function Assert-ManagedTarget {
     param([Parameter(Mandatory)] [string] $Path)
     $resolved = [IO.Path]::GetFullPath($Path)
@@ -56,6 +69,8 @@ function Copy-FilteredTree {
         }
         else {
             if ($item.Name -like '*.tsbuildinfo') { continue }
+            $relative = $item.FullName.Substring($upstreamRoot.Length + 1).Replace('\', '/')
+            if (-not $trackedPaths.Contains($relative)) { continue }
             Copy-Item -LiteralPath $item.FullName -Destination $target -Force
         }
     }
@@ -107,7 +122,10 @@ Copy-Item -LiteralPath $setupScriptSource -Destination $setupScriptTarget -Force
 $upstreamImages = Join-Path $upstreamRoot 'docs\images'
 if (Test-Path -LiteralPath $upstreamImages -PathType Container) {
     Get-ChildItem -LiteralPath $upstreamImages -Filter 'studio-*.png' -File | ForEach-Object {
-        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $imagesTarget $_.Name) -Force
+        $relative = $_.FullName.Substring($upstreamRoot.Length + 1).Replace('\', '/')
+        if ($trackedPaths.Contains($relative)) {
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $imagesTarget $_.Name) -Force
+        }
     }
 }
 
