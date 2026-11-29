@@ -1,53 +1,35 @@
-# Tang FPGA Studio Installer v3.6.0
+# Tang FPGA Studio Installer v3.6.1
 
 This one-file Windows installer was generated automatically from the verified
-[v3.6.0 Studio release](https://github.com/atmarachchige0081/Tang-FPGA-Studio/releases/tag/v3.6.0). It includes the IDE, learning projects,
+[v3.6.1 Studio release](https://github.com/atmarachchige0081/Tang-FPGA-Studio/releases/tag/v3.6.1). It includes the IDE, learning projects,
 the welcome workflow, netlist viewer, and the dependency setup workflow.
 
-Download `TangPrimerFPGAStudio-Setup-3.6.0.exe` and verify the adjacent
+Download `TangPrimerFPGAStudio-Setup-3.6.1.exe` and verify the adjacent
 SHA-256 file or GitHub build-provenance attestation before installation.
 
 ## Studio release notes
 
-# Tang FPGA Studio 3.6.0
+# Tang FPGA Studio 3.6.1 — Windows first-run hotfix
 
-Studio now starts with a dedicated progress splash and a calm welcome page.
-Your recent projects are visible, but none is opened until you choose it. The
-Explorer and project-specific tools appear when a project is active.
+The native Windows app-only installer in 3.6.0 could open to a workspace error
+on a computer without the source repository. It now includes the starter
+workspace and copies missing files into the user's local application data on
+first launch. Existing files are not overwritten. The package test installs,
+runs and uninstalls the application using an isolated profile, with no source
+checkout or `FPGA_STUDIO_WORKSPACE` override.
 
-![Studio 3.6 welcome screen](https://raw.githubusercontent.com/atmarachchige0081/Tang-FPGA-Studio/v3.6.0/docs/images/studio-main.png)
+The separate guided one-file installer again presents the OSS CAD Suite and
+Zadig download task as selected by default, including on repeat installs. The
+downloads are verified before use. JTAG driver replacement remains a manual,
+guided action.
 
-## Highlights
+For a first Windows installation, choose the matching
+[guided installer](https://github.com/atmarachchige0081/Tang-FPGA-Studio-Installer/releases/latest)
+(`TangPrimerFPGAStudio-Setup-3.6.1.exe`). The Windows package in the
+[Studio release](https://github.com/atmarachchige0081/Tang-FPGA-Studio/releases/tag/v3.6.1)
+is app-only; it does not download FPGA tools. Existing projects and toolchain
+installations remain in place when upgrading.
 
-- A separate startup window reports workspace, plugin and tool checks. If a
-  check needs attention, Studio offers a recovery path instead of appearing
-  stuck. The saved light/dark theme is applied before splash content paints.
-- Continue the last project, open another folder, or create a new one from the
-  welcome page. The project wizard keeps its fields and actions reachable in
-  compact windows.
-- Read `.json`, `.log` and `.vcd` files in the editor. Logs and waveforms are
-  read-only; very large files show only a bounded first portion. Non-UTF-8 text
-  is also read-only to avoid damaging original bytes.
-- Search and workbench controls have cleaner spacing and responsive behavior.
-- Duplicate project creation no longer risks deleting the existing folder.
-  If a new project's failed setup cannot be fully cleaned up, the error names
-  the partial folder so it can be inspected safely.
-
-![Studio 3.6 custom project wizard](https://raw.githubusercontent.com/atmarachchige0081/Tang-FPGA-Studio/v3.6.0/docs/images/studio-custom-project.png)
-
-## Get started
-
-Download the Windows desktop package or Ubuntu `.deb`/AppImage from the
-[Studio release](https://github.com/atmarachchige0081/Tang-FPGA-Studio/releases/tag/v3.6.0).
-Windows beginners can use the matching [guided one-file installer](https://github.com/atmarachchige0081/Tang-FPGA-Studio-Installer/releases/tag/v3.6.0)
-after its separate build finishes. It guides FPGA toolchain setup; the native
-Studio package by itself does not include the full toolchain. See the
-[Windows](https://github.com/atmarachchige0081/Tang-FPGA-Studio/blob/v3.6.0/INSTALL.md) and [Linux](https://github.com/atmarachchige0081/Tang-FPGA-Studio/blob/v3.6.0/docs/LINUX.md) setup guides.
-
-## Verification scope
-
-Frontend and native tests, source checks, layout checks and release packaging
-run before publication. GitHub Actions validates clean Windows and Ubuntu
-builds and attaches packages after their gates pass. These checks do not claim
-physical-board JTAG, flash or UART acceptance for every board revision; verify
-your own hardware before relying on a persistent flash write.
+The installed-package and toolchain checks cover Windows clean-profile startup
+and installer behavior. Board-specific drivers and hardware programming still
+depend on the customer's board, USB interface and Windows driver state.
