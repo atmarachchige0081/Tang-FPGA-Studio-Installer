@@ -39,6 +39,9 @@ Assert-Contains $installer 'UsePreviousTasks=no' `
 if ($installer -match 'Name:\s*"toolchain"[^\r\n]*Flags:') {
     throw 'The FPGA dependency task must be selected by default on every interactive install.'
 }
+if ($installer -match 'Name:\s*"desktopicon"[^\r\n]*Flags:') {
+    throw 'The desktop shortcut should also remain offered by default on repeat installs.'
+}
 Assert-Contains $installer "WizardIsTaskSelected\('toolchain'\)" `
     'The installer must execute the selected dependency task.'
 Assert-Contains $installer 'setup-toolchain\.ps1' `
