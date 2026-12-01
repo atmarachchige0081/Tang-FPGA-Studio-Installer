@@ -6,6 +6,8 @@
 [![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)](ide/)
 [![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)](studio/src-tauri/)
 [![Tauri](https://img.shields.io/badge/Tauri-24C8D8?logo=tauri&logoColor=black)](studio/)
+[![Claude available in 3.6.2](https://img.shields.io/badge/Claude-available_in_3.6.2-C15F3C)](docs/AI_ASSISTANT.md#claude-with-your-own-api-key)
+[![Codex available in 3.6.2](https://img.shields.io/badge/Codex-available_in_3.6.2-333333)](docs/AI_ASSISTANT.md#codex-prerequisite-and-sign-in)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **Arduino-style simplicity for FPGA development.**
@@ -53,10 +55,12 @@ the board. Explore synthesized logic, timing and resource use as your design gro
 it for use after power-off. JTAG checks, a UART terminal and an on-chip analyzer
 help connect the code on screen to the circuit on your desk.
 
-**Get help when you need it.** An optional AI assistant can explain code and help
-make changes using project context. Review saved edits in a native before/after
-view, respond to approvals and steer the conversation as you work. The editor
-and FPGA tools also work without an AI account.
+**Get help when you need it.** Claude and Codex are available in the workspace
+through the optional AI Assistant. Connect either agent with your own provider
+credentials. They can explain code and help make changes using project context;
+review edits and FPGA workflow requests before allowing them.
+[Provider setup and privacy details](docs/AI_ASSISTANT.md). The editor and FPGA
+tools also work without an AI account.
 
 ![Tang FPGA Studio 3.6 welcome screen in light mode](docs/images/studio-main-light.png)
 
@@ -83,8 +87,9 @@ setup. The [IDE guide](ide/README.md) explains everyday commands and shortcuts.
 FPGA tools are installed separately from the native application packages; the
 Windows guided installer offers that setup for you. Check its release version,
 since the installer is published through a separate pipeline.
-See [the 3.6.1 hotfix](docs/RELEASE_3.6.1.md) for Windows first-run and installer
-details; [3.6.0 notes](docs/RELEASE_3.6.0.md) cover startup and file previews.
+See [the 3.6.2 hotfix](docs/RELEASE_3.6.2.md) for the custom-project correction
+and Claude coding-agent support; [3.6.1 notes](docs/RELEASE_3.6.1.md) cover
+Windows first-run and installer details.
 
 ## Supported Tang boards
 
