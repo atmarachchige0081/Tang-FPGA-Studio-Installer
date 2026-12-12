@@ -1,56 +1,34 @@
-# Tang FPGA Studio Installer v3.6.2
+# Tang FPGA Studio Installer v3.7.1
 
 This one-file Windows installer was generated automatically from the verified
-[v3.6.2 Studio release](https://github.com/atmarachchige0081/Tang-FPGA-Studio/releases/tag/v3.6.2). It includes the IDE, learning projects,
+[v3.7.1 Studio release](https://github.com/atmarachchige0081/Tang-FPGA-Studio/releases/tag/v3.7.1). It includes the IDE, learning projects,
 the welcome workflow, netlist viewer, and the dependency setup workflow.
 
-Download `TangPrimerFPGAStudio-Setup-3.6.2.exe` and verify the adjacent
+Download `TangPrimerFPGAStudio-Setup-3.7.1.exe` and verify the adjacent
 SHA-256 file or GitHub build-provenance attestation before installation.
 
 ## Studio release notes
 
-# Tang FPGA Studio 3.6.2 — project-creation and AI-agent hotfix
+# Tang FPGA Studio 3.7.1 — Linux AppImage launcher hotfix
 
-## Custom projects
+The v3.7.0 AppImage restored its WebKitGTK bundle, but the AppImage catalog
+found that linuxdeploy packaged `AppRun.wrapped` without execute permission
+for users other than the packaging owner. Its root-mounted test could not
+start the application. This hotfix retains the complete Tauri/WebKit bundle,
+makes the AppDir accessible to other users, and repacks the AppImage.
 
-The 3.6.1 custom-project wizard could reject a matching board and FPGA target
-with “The FPGA target does not match the selected registered board package.”
-The frontend and backend split Gowin package and speed-grade text differently
-for devices such as Tang Nano 20K's `GW2AR-LV18QN88C8/I7` and Tang Primer
-20K's `GW2A-LV18PG256C8/I7`. This was a Studio defect, not a user setup error.
+Linux CI checks both launchers through a read-only bind mount owned by a
+different user, then starts the published AppImage without network access or
+system WebKitGTK 4.1 and requires the main window to appear. Ubuntu 22.04
+(glibc 2.35) is the oldest verified runtime baseline; older systems are not
+claimed. The `.deb` and Windows app-only packages are rebuilt from the same
+tag and verified by the release pipeline.
 
-The backend now checks the selected vendor, family, and device against the
-registered board, then writes the board's canonical target details to the
-new project. Derived package/speed fields from older clients cannot block a
-valid board or corrupt the saved manifest. Parsing is aligned in the UI and
-backend, with regressions for Nano, Primer, and Console board packages and an
-actual Nano 20K custom-project creation test. The physical board's pin and
-programmer configuration still comes from its registered package.
+Tang Mega support remains as documented in the [3.7.0 notes](RELEASE_3.7.0.md):
+the 60K and 138K Rev C open-source paths are available, while 138K Rev B has
+no verified open-source bitstream flow and physical Mega-board programming
+has not been validated. The separate guided one-file Windows installer must
+pass its own dependency-install validation before being recommended.
 
-## Coding agents
-
-Choose **Codex** or **Claude** in AI Assistant. Both can read and search the
-active project, propose edits for review, request native FPGA jobs, offer inline
-suggestions, and receive follow-up corrections during a running turn. Claude
-adds a model selector, persistent project-scoped conversation history, and
-individually approved commands for project verification. See
-[AI Assistant setup and safety](https://github.com/atmarachchige0081/Tang-FPGA-Studio/blob/v3.6.2/docs/AI_ASSISTANT.md).
-
-Claude requires each user's own Anthropic API key; Studio does not include a
-shared key or copy the developer's credentials. The key stays in process
-memory. Commands are **not OS-sandboxed** and must be reviewed before approval.
-Live Claude API behavior depends on the user's own key and model access; the
-release checks do not claim a live paid-provider acceptance test.
-
-## Installation and verification
-
-Windows beginners should use the matching
-[guided one-file installer](https://github.com/atmarachchige0081/Tang-FPGA-Studio-Installer/releases/tag/v3.6.2)
-once that separate release finishes. The Windows package attached to the
-[Studio release](https://github.com/atmarachchige0081/Tang-FPGA-Studio/releases/tag/v3.6.2)
-is app-only and does not download the FPGA toolchain. Existing projects and
-toolchain installations remain in place when upgrading.
-
-Release verification covers frontend and native tests, production builds,
-Windows installed-package smoke testing, and Linux package validation. These
-checks do not substitute for testing every board and USB-driver combination.
+After the fixed AppImage is published and checked, request `/retest` on the
+[AppImage catalog PR](https://github.com/AppImage/appimage.github.io/pull/12839).

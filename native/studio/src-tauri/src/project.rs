@@ -75,6 +75,59 @@ pub fn copy_bundled_workspace(source: &Path, destination: &Path) -> Result<(), S
     Ok(())
 }
 
+/// Refresh shipped defaults from 3.6.2 and add new resources to an existing
+/// installed workspace. A locally changed file remains authoritative.
+pub fn upgrade_bundled_workspace(source: &Path, destination: &Path) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+
+    copy_bundled_workspace(source, destination)?;
+    let root = canonical_workspace(&destination.to_string_lossy())?;
+    for (relative, previous_hash) in [
+        (
+            "fpga.ps1",
+            "356cb296139f06851a5d6e4fccb37c90c0b189b56fc4a8b28e22ad8b26ee2512",
+        ),
+        (
+            "fpga.config.psd1",
+            "afdfc686b57e43ff9a57690febc92c5fa299f3d9082f52c3f00acef631851253",
+        ),
+        (
+            "scripts/setup-toolchain.ps1",
+            "812f41e3ddb6b8da8f2f36ace2a4a4018efd3f74a2270b5253f577d6bf4530e0",
+        ),
+        (
+            "scripts/setup-toolchain-linux.sh",
+            "468d92973e849ca6899df4b3bdf5c7826b656aec04a78f858f639a2c32bbfd57",
+        ),
+        (
+            "templates/catalog.json",
+            "86c76a78152a4b4c58637bce8ddd1ae6aabf9adc0b07a0902a0a67d483025330",
+        ),
+        (
+            "boards/gowin/tang_console_60k/board.json",
+            "fa156e09ae02f857c66e16816e7273811691b16d6a4e476d9dc91895eb39eec4",
+        ),
+        (
+            "projects/_template/fpga.config.psd1",
+            "0ce99461bfbd7e31789c2105bce88193c67e81b20973a75ed41e68587bcd1a14",
+        ),
+    ] {
+        let packaged = source.join(relative);
+        if !packaged.is_file() {
+            continue;
+        }
+        let current = fs::read_to_string(root.join(relative)).map_err(|error| error.to_string())?;
+        let normalized = current.replace("\r\n", "\n");
+        if format!("{:x}", Sha256::digest(normalized.as_bytes())) == previous_hash {
+            let replacement = fs::read_to_string(packaged).map_err(|error| error.to_string())?;
+            if replacement != current {
+                write_text(&root.to_string_lossy(), relative, &replacement)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Select a prepared guided-install workspace or seed the native Windows package.
 /// The app never writes into its installation directory or replaces user files.
 #[cfg(windows)]
@@ -84,26 +137,24 @@ pub fn prepare_windows_workspace(
     user_data: &Path,
 ) -> Result<PathBuf, String> {
     let writable = user_data.join("workspace");
-    // Keep an existing native-install workspace authoritative if both installer
-    // variants happen to be present; a later guided install must not switch users
-    // away from projects they already created here.
-    if writable.join("fpga.ps1").is_file() {
-        return canonical_workspace(&writable.to_string_lossy());
-    }
-    if let Some(documents) = documents {
-        let guided = documents.join("Tang Primer FPGA Studio");
-        if guided.join("fpga.ps1").is_file() {
-            return canonical_workspace(&guided.to_string_lossy());
-        }
-    }
     let bundled = [
         resources.join("workspace"),
         resources.join("workspace-template"),
     ]
     .into_iter()
     .find(|candidate| candidate.join("fpga.ps1").is_file());
+    // An existing native-install workspace remains authoritative if both
+    // installers are present. The guided installer refreshes its own workspace.
+    if !writable.join("fpga.ps1").is_file() {
+        if let Some(documents) = documents {
+            let guided = documents.join("Tang Primer FPGA Studio");
+            if guided.join("fpga.ps1").is_file() {
+                return canonical_workspace(&guided.to_string_lossy());
+            }
+        }
+    }
     if let Some(source) = bundled {
-        copy_bundled_workspace(&source, &writable)?;
+        upgrade_bundled_workspace(&source, &writable)?;
     }
     if writable.join("fpga.ps1").is_file() {
         return canonical_workspace(&writable.to_string_lossy());
@@ -546,12 +597,15 @@ fn project_target(root: &Path, name: &str, location: &str) -> Result<(PathBuf, S
 }
 
 fn fpga_target(profile: &crate::models::BoardProfile) -> FpgaTarget {
-    let package_pattern = Regex::new(r"(?:PG|QN|UG|BG|CS|FN)\d+").expect("package regex");
+    let package_pattern = Regex::new(r"(?:FPG|PG|QN|UG|BG|CS|FN)\d+").expect("package regex");
     let speed_pattern = Regex::new(r"[CI]\d").expect("speed regex");
     let (package, speed_grade) = package_pattern
         .find(&profile.device)
         .map(|value| {
             let suffix = &profile.device[value.end()..];
+            if suffix == "AES" {
+                return (format!("{}A", value.as_str()), "ES".into());
+            }
             let split = speed_pattern.find(suffix).and_then(|speed| {
                 suffix[..speed.start()]
                     .chars()
@@ -863,7 +917,18 @@ fn configure_board(root: &Path, target: &Path, board_id: &str) -> Result<(), Str
         .and_then(|name| name.to_str())
         .map(|name| format!("constraints/{name}"))
         .unwrap_or_default();
+    let flash_policy = if profile.capabilities.is_empty()
+        || profile
+            .capabilities
+            .iter()
+            .any(|capability| capability == "flash")
+    {
+        "enabled"
+    } else {
+        "sram-only"
+    };
     for (key, value) in [
+        ("FlashPolicy", flash_policy),
         ("Device", profile.device.as_str()),
         ("Family", profile.family.as_str()),
         ("YosysFamily", yosys_family),
@@ -1936,7 +2001,7 @@ mod tests {
                 "tang_console_60k",
                 "GW5AT-LV60PG484AC1/I0",
                 "GW5AT-60B",
-                "gowin-eda",
+                "oss-cad-suite",
                 "tang_console_60k.cst",
                 "tang_console_60k.sdc",
                 "tangconsole",
@@ -1976,6 +2041,128 @@ mod tests {
             assert!(!target.join("constraints/old.cst").exists());
             fs::remove_dir_all(target).unwrap();
         }
+    }
+
+    #[test]
+    fn mega_projects_preserve_the_exact_part_and_revision() {
+        let repository = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = std::env::temp_dir().join(format!("fpga-mega-test-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(root.join("projects")).unwrap();
+        for path in ["boards", "templates", "projects"] {
+            fs::create_dir_all(root.join(path)).unwrap();
+            copy_template_tree(&repository.join(path), &root.join(path)).unwrap();
+        }
+        fs::copy(repository.join("fpga.ps1"), root.join("fpga.ps1")).unwrap();
+
+        for (board, family, part, package, speed, code, backend) in [
+            (
+                "tang_mega_60k_dock",
+                "GW5AT-60B",
+                "GW5AT-LV60PG484AC1/I0",
+                "PG484A",
+                "C1/I0",
+                "gw5at60b-002",
+                "oss-cad-suite",
+            ),
+            (
+                "tang_mega_138k_dock_b",
+                "GW5AST-138B",
+                "GW5AST-LV138PG484AC1/I0",
+                "PG484A",
+                "C1/I0",
+                "gw5ast138b-011",
+                "gowin-eda",
+            ),
+            (
+                "tang_mega_138k_dock_b_c2",
+                "GW5AST-138B",
+                "GW5AST-LV138PG484AC2/I1",
+                "PG484A",
+                "C2/I1",
+                "gw5ast138b-010",
+                "gowin-eda",
+            ),
+            (
+                "tang_mega_138k_dock_b_es",
+                "GW5AST-138B",
+                "GW5AST-LV138PG484AES",
+                "PG484A",
+                "ES",
+                "gw5ast138b-000",
+                "gowin-eda",
+            ),
+            (
+                "tang_mega_138k_dock_c",
+                "GW5AST-138C",
+                "GW5AST-LV138PG484AC1/I0",
+                "PG484A",
+                "C1/I0",
+                "gw5ast138c-007",
+                "oss-cad-suite",
+            ),
+            (
+                "tang_mega_138k_pro_b",
+                "GW5AST-138B",
+                "GW5AST-LV138FPG676AC1/I0",
+                "FPG676A",
+                "C1/I0",
+                "gw5ast138b-007",
+                "gowin-eda",
+            ),
+            (
+                "tang_mega_138k_pro_b_es",
+                "GW5AST-138B",
+                "GW5AST-LV138FPG676AES",
+                "FPG676A",
+                "ES",
+                "gw5ast138b-002",
+                "gowin-eda",
+            ),
+            (
+                "tang_mega_138k_pro_c",
+                "GW5AST-138C",
+                "GW5AST-LV138FPG676AC1/I0",
+                "FPG676A",
+                "C1/I0",
+                "",
+                "oss-cad-suite",
+            ),
+        ] {
+            let workspace = root.to_str().unwrap();
+            create_project(workspace, board, "", "mega_led_button", "", board).unwrap();
+            let project = root.join("projects").join(board);
+            let config = fs::read_to_string(project.join("fpga.config.psd1")).unwrap();
+            for (key, value) in [
+                ("Device", part),
+                ("Family", family),
+                ("GowinDeviceCode", code),
+                ("BuildBackend", backend),
+                ("FlashPolicy", "sram-only"),
+            ] {
+                assert!(
+                    regex::Regex::new(&format!(r"(?m)^\s*{key}\s*=\s*'{}'", regex::escape(value)))
+                        .unwrap()
+                        .is_match(&config),
+                    "incorrect {key} for {board}"
+                );
+            }
+            let target = crate::boards::active(workspace, &format!("projects/{board}")).unwrap();
+            assert_eq!(target.id, board);
+            assert_eq!(target.family, family);
+            let manifest: serde_json::Value =
+                serde_json::from_slice(&fs::read(project.join("fpga.project.json")).unwrap())
+                    .unwrap();
+            assert_eq!(manifest["target"]["package"], package);
+            assert_eq!(manifest["target"]["speedGrade"], speed);
+            for extension in ["cst", "sdc"] {
+                let relative = format!("constraints/{board}.{extension}");
+                assert_eq!(
+                    fs::read(project.join(&relative)).unwrap(),
+                    fs::read(repository.join("boards/gowin").join(board).join(relative)).unwrap()
+                );
+            }
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -2211,6 +2398,53 @@ mod tests {
             "user edit"
         );
         assert!(super::canonical_workspace(&destination.to_string_lossy()).is_ok());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn packaged_upgrade_refreshes_stock_defaults_and_preserves_project_data() {
+        let repository = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let root = std::env::temp_dir().join(format!("tang-upgrade-{}", uuid::Uuid::new_v4()));
+        let source = root.join("source");
+        let destination = root.join("destination");
+        fs::create_dir_all(source.join("templates")).unwrap();
+        fs::create_dir_all(destination.join("templates")).unwrap();
+        fs::create_dir_all(destination.join("projects/my-project")).unwrap();
+        let upgraded = fs::read_to_string(repository.join("fpga.config.psd1")).unwrap();
+        let previous = upgraded
+            .replace("\r\n", "\n")
+            .replace("2026-10-03", "2026-07-26");
+        fs::write(source.join("fpga.config.psd1"), &upgraded).unwrap();
+        fs::write(
+            destination.join("fpga.config.psd1"),
+            previous.replace('\n', "\r\n"),
+        )
+        .unwrap();
+        fs::write(source.join("fpga.ps1"), "new runner").unwrap();
+        fs::write(destination.join("fpga.ps1"), "# locally edited runner").unwrap();
+        fs::write(source.join("templates/new-starter"), "new starter").unwrap();
+        fs::write(
+            destination.join("projects/my-project/rtl.sv"),
+            "user source",
+        )
+        .unwrap();
+
+        for _ in 0..2 {
+            super::upgrade_bundled_workspace(&source, &destination).unwrap();
+            assert_eq!(
+                fs::read_to_string(destination.join("fpga.config.psd1")).unwrap(),
+                upgraded
+            );
+            assert_eq!(
+                fs::read_to_string(destination.join("fpga.ps1")).unwrap(),
+                "# locally edited runner"
+            );
+            assert!(destination.join("templates/new-starter").is_file());
+            assert_eq!(
+                fs::read_to_string(destination.join("projects/my-project/rtl.sv")).unwrap(),
+                "user source"
+            );
+        }
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -53,12 +53,13 @@ connected. Seat the core board fully in the Dock before powering it.
 | Git | Recommended | Downloads the repository and makes future updates easy. A ZIP download also works. |
 | Visual Studio Code | Optional | Provides another code editor and ready-made FPGA tasks. The included desktop Studio works without it. |
 | OSS CAD Suite | Yes | Contains Yosys, nextpnr, Project Apicula, openFPGALoader, Icarus Verilog, Verilator, GTKWave, and other FPGA tools. The repository installs it for you. |
-| Gowin EDA Education 1.9.11.03+ | Console 60K builds only | Supplies GW5AT-60B place-and-route because that device is not in the pinned open-source database. |
+| Gowin EDA with the exact target | Optional legacy vendor projects only | Not required for the OSS-supported Mega 60K and 138K Rev C targets. Rev B has no verified OSS bitstream flow. |
 | Zadig | Only for Dock JTAG on Windows | Changes only the Dock's JTAG USB interface to WinUSB. The repository downloads and verifies it for you. |
 
 Installer users do **not** need WSL, Python, Node.js, Rust, `pip install`, or a
-virtual environment for the Primer walkthrough. Gowin EDA is needed only when
-building Tang Console 60K; Console 138K C-revision uses the pinned OSS tools.
+virtual environment for the Primer walkthrough. Gowin EDA is not needed for
+the OSS-supported Mega boards. Rev B is not yet a build-ready open-source
+target; existing vendor-configured projects can still use Gowin EDA optionally.
 
 ## A note about commands
 
@@ -238,7 +239,7 @@ The setup performs these actions automatically:
 
 1. downloads the pinned Windows x64 OSS CAD Suite;
 2. verifies the download with its pinned SHA-256 checksum;
-3. extracts it to `C:\fpga-tools\2026-07-26\oss-cad-suite`;
+3. extracts it to `C:\fpga-tools\2026-10-03\oss-cad-suite`;
 4. downloads Zadig 2.9 for the optional JTAG driver step;
 5. verifies Zadig's checksum and Akeo Consulting digital signature; and
 6. installs the recommended VS Code Verilog extension when VS Code is found.
@@ -268,15 +269,17 @@ Run '.\fpga.ps1 doctor' to validate the installation.
 
 Running setup again is safe. It reuses the verified installation.
 
-### Tang Console 60K only — install Gowin EDA
+### Optional legacy vendor flow for Mega 138K Rev B
 
-Skip this subsection for Tang Nano, Tang Primer, and current C-revision Tang
-Console 138K. The pinned open-source database does not include `GW5AT-60B`, so
-60K place-and-route needs Gowin EDA Education 1.9.11.03 or newer.
+This section is **not** part of the Gowin-EDA-free Studio setup. The project
+wizard does not offer Mega Rev B as a build-ready target. Use these steps only
+to maintain an existing vendor-configured project while open-source Rev B
+device and packer support is developed. Check the [Tang Mega matrix](docs/TANG_MEGA.md)
+for the exact target and edition. New Console 60K projects use OSS CAD Suite.
 
 1. Open Sipeed's official
    [Gowin IDE installation guide](https://wiki.sipeed.com/hardware/en/tang/common-doc/get_started/install-the-ide.html).
-2. Download and install the current 64-bit Windows Education edition.
+2. Download and install the current 64-bit Windows edition that supports your part.
 3. Find the installed folder containing `IDE\bin\gw_sh.exe`.
 4. In PowerShell, set the location for this window (replace the example path
    with the folder you installed):
@@ -298,9 +301,9 @@ account, run:
 ```
 
 Close and reopen Tang FPGA Studio after changing a permanent environment
-variable. Running **Doctor** on a Console 60K project displays the selected
-Gowin EDA executable. Studio selects `GW5AT-60B`, internal code
-`gw5at60b-002`, and uncompressed output automatically.
+variable. **Doctor** displays the selected Gowin EDA executable for projects
+using that backend. Studio writes the exact device code and selects
+uncompressed output.
 
 ## Step 7 — Verify all installed tools
 
